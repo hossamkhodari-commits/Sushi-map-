@@ -1,0 +1,98 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مرتبات سوشي ماب</title>
+<meta name="claude:search" content="سجل حضور ومرتبات شهري لمطعم: تسجيل يومي، إعدادات حساب، أرشيف للشهور، وملف PDF لكل موظف.">
+<style>
+:root{color-scheme:light;--b:#f6f4f1;--c:#fff;--t:#1d1b19;--m:#6d665f;--l:#ddd7cf;--a:#b83b2e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--b:#161412;--c:#221f1c;--t:#f1ede8;--m:#a9a097;--l:#3a352f;--a:#e06555}}
+:root[data-theme=dark]{color-scheme:dark;--b:#161412;--c:#221f1c;--t:#f1ede8;--m:#a9a097;--l:#3a352f;--a:#e06555}
+body{margin:0;background:var(--b);color:var(--t);font:15px Cairo,Tahoma,sans-serif}main{max-width:640px;margin:auto;padding:12px}
+input,select,button{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--l);border-radius:8px;padding:7px;box-sizing:border-box;max-width:100%}
+button{cursor:pointer}.p{background:var(--a);color:#fff;border-color:var(--a)}
+nav,.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.card,details{background:var(--c);border:1px solid var(--l);border-radius:10px;padding:10px;margin:6px 0}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}label input,label select{width:100%;min-width:0}label{display:grid;min-width:0;gap:2px;color:var(--m);font-size:13px}small,.m{color:var(--m)}
+#msg{color:var(--a)}
+</style></head><body><div id="login" style="max-width:300px;margin:60px auto;padding:12px;display:grid;gap:10px">
+<h2>مرتبات سوشي ماب</h2><input id="u" placeholder="اسم الأدمن" autocapitalize="none" dir="ltr"><input id="pw" type="password" placeholder="الباسورد" dir="ltr"><button class="p" id="go">دخول</button><span id="le" style="color:var(--a)"></span></div>
+<main hidden>
+<h2>مرتبات سوشي ماب</h2>
+<div class="r"><label>الشهر <select id="ms"></select></label><span id="msg">جاري التحميل…</span></div>
+<nav id="nav"></nav><div id="v"></div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const POS=['شيف','مساعد شيف','ستيوارد','كابتن صالة','مساعد كابتن صالة','كاشير','مدير','شيف عمومي'],RES=['مغترب','مقيم'];
+const SEED={cfg:{md:30,hd:9,otx:1.25,vm:5,vr:4,pen:.25,ots:9.5,min:8.5},emps:[]};
+const CL={md:'أيام حساب الشهر',hd:'ساعات اليوم (لأجر الساعة)',otx:'معامل الأوفر تايم',vm:'إجازة المغترب (أيام)',vr:'إجازة المقيم (أيام)',pen:'خصم ساعة التأخير (من يوم)',ots:'الأوفر تايم بعد (ساعة)',min:'أقل شغل بدون خصم (ساعة)'};
+const now=new Date(),real=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'),CUR=real<'2027-01'?'2027-01':real;
+let db,dl,ym=CUR,M,D={},saved,months=[],tab='days',sel,q=Promise.resolve(),ready=false;
+const len=()=>new Date(+ym.slice(0,4),+ym.slice(5),0).getDate();
+const R=x=>Math.round(x*100)/100,num=x=>+x||0;
+function day(x){const c=M.cfg,o={};if(x.i&&x.o){const m=t=>{const[a,b]=t.split(':');return +a+b/60};const h=(m(x.o)-m(x.i)+24)%24;o.late=R(Math.max(0,c.min-h));o.ot=R(Math.max(0,h-c.ots))}return o}
+function calc(e){const c=M.cfg,dp=e.s/c.md,hp=dp/c.hd;let t={work:Math.max(0,c.md-len()),vac:0,late:0,pen:0,ot:0,adv:0,off:0,ded:0};
+for(let n=1;n<=len();n++){const x=(D[e.id]||{})[n]||{},o=day(x);if(n<=c.md){if(x.v)t.vac++;else if(x.i)t.work++}
+if(o.late!=null){const p=x.perm?0:R(o.late*c.pen*dp);t.pen+=p;if(p>0)t.late+=o.late;t.ot+=o.ot}
+t.adv+=num(x.adv);t.off+=num(x.off);t.ded+=num(x.ded)}
+t.otv=R(t.ot*hp*c.otx);t.xv=R(Math.max(0,t.vac-(e.h===RES[0]?c.vm:c.vr))*dp);t.net=R(e.s-t.xv-t.pen-t.adv-t.off-t.ded+t.otv);return t}
+const rows=t=>[['أيام العمل',t.work],['الإجازات',t.vac],['التأخير (ساعة)',R(t.late)],['خصم التأخير',R(t.pen)],['أوفر تايم (ساعة)',R(t.ot)],['قيمة الأوفر تايم',t.otv],['السلف',t.adv],['الأوفيسر',t.off],['خصومات أخرى',t.ded],['خصم إجازات زايدة',t.xv],['الصافي المستحق',t.net]];
+const box=t=>rows(t).map(([a,b])=>`<div class="r" style="justify-content:space-between;margin:2px 0"><span>${a}</span><b>${b}</b></div>`).join('');
+const date=n=>new Date(+ym.slice(0,4),ym.slice(5)-1,n).toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long',day:'numeric',month:'numeric'});
+function write(path,data){const d=JSON.parse(JSON.stringify(data));$('#msg').textContent='جاري الحفظ…';q=q.then(()=>db.doc(path).set(d)).then(()=>{if(!failed)$('#msg').textContent='اتحفظ ✓'}).catch(()=>{failed=true;$('#msg').textContent='⚠️ في تعديل ما اتحفظش، حدّث الصفحة وراجعه'})}
+function saveM(){saved=true;write('months/'+ym,M)}
+let seq=0,failed=false;
+async function load(){const my=++seq,m0=ym;ready=false;$('#v').textContent='';$('#msg').textContent='جاري التحميل…';
+try{await q;const sn=await db.collection('months').get();const all=sn.docs.map(d=>({id:d.id,v:d.data()}));
+months=[...new Set([...all.map(a=>a.id),CUR])].sort().reverse();
+if(my!==seq)return;
+const own=all.find(a=>a.id===ym),prev=all.filter(a=>a.id<ym).sort((a,b)=>a.id<b.id?1:-1)[0];
+const nm=JSON.parse(JSON.stringify((own||prev||{v:SEED}).v)),nd={};
+(await db.collection('months/'+m0+'/emps').get()).docs.forEach(d=>nd[d.id]=JSON.parse(JSON.stringify(d.data().d||{})));
+if(my!==seq)return;M=nm;D=nd;saved=!!own;
+if(!own&&ym===CUR&&!sn.metadata?.fromCache)saveM();
+$('#ms').innerHTML=months.map(m=>`<option ${m===ym?'selected':''}>${m}</option>`).join('');ready=true;$('#msg').textContent='';draw()}
+catch(e){if(my===seq)$('#msg').textContent='⚠️ التحميل فشل، حدّث الصفحة'}}
+const opts=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
+function draw(){if(!ready)return;$('#nav').innerHTML=[['days','التسجيل'],['sum','المرتبات'],['emp','الموظفين'],['set','الإعدادات']].map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'p':''}">${n}</button>`).join('');
+const v=$('#v');if(!M.emps.some(e=>e.id===sel))sel=M.emps[0]?.id;const e=M.emps.find(e=>e.id===sel);
+if(tab==='days'){if(!e){v.textContent='ضيف موظف الأول';return}
+let h=`<div class="r"><select id="es">${M.emps.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.n)}</option>`).join('')}</select><button class="p" data-pdf="${e.id}">تحميل PDF</button></div>`;
+for(let n=1;n<=len();n++){const x=(D[sel]||{})[n]||{};const f=(k,l,type)=>`<label>${l}<input type="${type}" data-day="${n}" data-k="${k}" value="${esc(x[k])}"></label>`;
+h+=`<details><summary><span id="s${n}">${line(n,x)}</span></summary><div class="g">${f('i','الحضور','time')}${f('o','الانصراف','time')}${f('adv','سلف','number')}${f('off','أوفيسر','number')}${f('item','الحاجة المأخوذة','text')}${f('ded','خصومات أخرى','number')}${f('note','ملاحظة','text')}<div><div class="r"><input type="checkbox" data-day="${n}" data-k="v" ${x.v?'checked':''}> إجازة</div><div class="r"><input type="checkbox" data-day="${n}" data-k="perm" ${x.perm?'checked':''}> إذن (بدون خصم)</div></div></div></details>`}
+v.innerHTML=h+`<div class="card" id="tot">${box(calc(e))}</div>`}
+if(tab==='sum'){let s=0;v.innerHTML=M.emps.map(x=>{const t=calc(x);s+=t.net;return `<details><summary><b>${esc(x.n)}</b> — ${t.net} <small>(${esc(x.p)})</small></summary>${box(t)}<button data-pdf="${x.id}">تحميل PDF</button></details>`}).join('')+`<div class="card"><b>إجمالي المرتبات: ${R(s)}</b></div>`}
+if(tab==='emp')v.innerHTML=M.emps.map(x=>`<div class="card g"><label>الاسم<input data-e="${x.id}" data-k="n" value="${esc(x.n)}"></label><label>المرتب<input type="number" data-e="${x.id}" data-k="s" value="${x.s}"></label><label>المنصب<select data-e="${x.id}" data-k="p">${opts(POS,x.p)}</select></label><label>الإقامة<select data-e="${x.id}" data-k="h">${opts(RES,x.h)}</select></label><button data-del="${x.id}">حذف</button></div>`).join('')+'<button class="p" id="add">+ موظف جديد</button>';
+if(tab==='set')v.innerHTML='<div class="card g">'+Object.entries(CL).map(([k,l])=>`<label>${l}<input type="number" step="any" data-c="${k}" value="${M.cfg[k]}"></label>`).join('')+'</div><div class="card"><button id="bk">حفظ نسخة احتياطية</button><label>استرجاع نسخة<input type="file" id="imp" accept=".json"></label></div>'}
+function line(n,x){const o=day(x);return `${date(n)} <small>${x.v?'إجازة':x.i?esc(x.i)+' ← '+esc(x.o||'؟'):''}${o.late?' · تأخير '+o.late:''}${o.ot?' · أوفر '+o.ot:''}${x.adv?' · سلفة '+esc(x.adv):''}</small>`}
+document.addEventListener('change',ev=>{const t=ev.target,d=t.dataset;if(t.id==='ms'){ym=t.value;load();return}if(!ready)return;
+if(t.id==='es'){sel=t.value;draw()}
+else if(d.day){const x=((D[sel]??={})[d.day]??={});x[d.k]=t.type==='checkbox'?t.checked:t.value;if(!saved)saveM();write(`months/${ym}/emps/${sel}`,{d:D[sel]});$('#s'+d.day).innerHTML=line(+d.day,x);$('#tot').innerHTML=box(calc(M.emps.find(e=>e.id===sel)))}
+else if(d.e){M.emps.find(e=>e.id===d.e)[d.k]=d.k==='s'?num(t.value):t.value;saveM()}
+else if(d.c){const n=num(t.value);if((d.c==='md'||d.c==='hd')&&n<=0){t.value=M.cfg[d.c];return}M.cfg[d.c]=n;saveM()}});
+let armed;
+document.addEventListener('click',async ev=>{const t=ev.target.closest('button');if(!t||!ready)return;const d=t.dataset;
+if(t.id==='bk')backup();
+if(d.tab){tab=d.tab;draw()}
+if(t.id==='add'){M.emps.push({id:'e'+Date.now(),n:'موظف جديد',p:POS[0],h:RES[0],s:0});saveM();draw()}
+if(d.del){if(armed!==d.del){armed=d.del;t.textContent='اضغط تاني للتأكيد';return}M.emps=M.emps.filter(e=>e.id!==d.del);saveM();draw()}
+if(d.pdf)pdf(M.emps.find(e=>e.id===d.pdf),t)});
+async function pdf(e,btn){if(!dl){$('#msg').textContent='التحميل مش متاح هنا';return}btn.disabled=true;$('#msg').textContent='جاري تجهيز الملف…';
+const el=document.createElement('div');el.dir='rtl';el.style.cssText='position:absolute;left:-9999px;top:0;width:760px;padding:20px;background:#fff;color:#000;font:13px Tahoma,sans-serif';
+const td=a=>'<tr>'+a.map(c=>`<td style="border:1px solid #999;padding:2px 5px">${esc(c)}</td>`).join('')+'</tr>';
+let h=`<h2 style="margin:0">${esc(e.n)} — ${ym}</h2><p>${esc(e.p)} · ${esc(e.h)} · المرتب ${e.s}</p><table style="width:100%;border-collapse:collapse">`+td(['اليوم','حضور','انصراف','تأخير','أوفر','سلف','أوفيسر','خصم','ملاحظة']);
+for(let n=1;n<=len();n++){const x=(D[e.id]||{})[n]||{},o=day(x);h+=td([date(n),x.v?'إجازة':x.i,x.o,(o.late||'')+(o.late&&x.perm?' (إذن)':''),o.ot||'',x.adv,x.off?x.off+' '+(x.item||''):x.item,x.ded,x.note])}
+el.innerHTML=h+'</table><table style="width:60%;margin-top:10px;border-collapse:collapse">'+rows(calc(e)).map(td).join('')+'</table>';document.body.append(el);
+try{const c=await html2canvas(el,{scale:2,backgroundColor:'#fff'});const p=new jspdf.jsPDF('p','mm','a4');const k=Math.min(194/c.width,285/c.height);p.addImage(c.toDataURL('image/jpeg',.92),'JPEG',(210-c.width*k)/2,6,c.width*k,c.height*k);
+await dl.save({filename:`${e.n.replace(/[\\/:*?"<>|]/g,' ')}-${ym}.pdf`,data:p.output('blob')});$('#msg').textContent=''}catch(x){$('#msg').textContent='الملف ما اتحملش، جرّب تاني'}
+el.remove();btn.disabled=false}
+document.addEventListener('visibilitychange',()=>{const d=new Date();if(!document.hidden&&d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')!==real&&d>new Date(2027,0,31))location.reload()});
+const P='sm/';
+db={doc:p=>({set:async d=>localStorage.setItem(P+p,JSON.stringify(d))}),collection:c=>({get:async()=>({docs:Object.keys(localStorage).filter(k=>k.startsWith(P+c+'/')&&!k.slice((P+c).length+1).includes('/')).map(k=>({id:k.slice((P+c).length+1),data:()=>JSON.parse(localStorage.getItem(k))}))})})};
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+dl={save:async f=>save(f.data,f.filename)};
+function enter(){if($('#u').value.trim().toLowerCase()!=='map'||$('#pw').value!=='123'){$('#le').textContent='الاسم أو الباسورد غلط';return}$('#login').remove();$('main').hidden=false;load()}
+$('#go').onclick=enter;$('#pw').onkeydown=e=>{if(e.key==='Enter')enter()};
+function backup(){const o={};Object.keys(localStorage).filter(k=>k.startsWith(P)).forEach(k=>o[k]=localStorage.getItem(k));save(new Blob([JSON.stringify(o)],{type:'application/json'}),'sushi-map-backup.json')}
+document.addEventListener('change',async e=>{if(e.target.id!=='imp')return;try{const o=JSON.parse(await e.target.files[0].text());const k=Object.keys(o).filter(k=>k.startsWith(P+'months/'));if(!k.length)throw 0;k.forEach(x=>localStorage.setItem(x,o[x]));load()}catch(x){$('#msg').textContent='ملف النسخة الاحتياطية مش صالح'}});
+</script></body></html>
